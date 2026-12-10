@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from . import APP_NAME, __version__
+from .audit import AuditOptions, audit_file, format_audit
 from .benchmark import (
     BenchmarkTarget,
     benchmark_targets,
@@ -20,7 +21,7 @@ from .benchmark import (
     save_run,
     summary_table,
 )
-from .config import DEFAULT_CONCURRENCY, DEFAULT_LATENCY_P95_MS, DEFAULT_MEMORY_BUDGET_MIB
+from .config import DEFAULT_AUDIT_ROW_LIMIT, DEFAULT_CONCURRENCY, DEFAULT_LATENCY_P95_MS, DEFAULT_MEMORY_BUDGET_MIB
 from .formats import detect
 from .hashing import HashError, hash_password, hash_for_benchmark
 from .policy import PolicyError, load_policy, policy_warnings
@@ -213,6 +214,30 @@ def _recommend(args: argparse.Namespace) -> int:
     return 0 if report.recommendations else 1
 
 
+
+def _audit(args: argparse.Namespace) -> int:
+    policy = load_policy(args.policy, args.overrides)
+    options = AuditOptions(
+        column=args.column,
+        id_column=args.id_column,
+        fmt=args.format,
+        delimiter=args.delimiter,
+        encoding=args.encoding,
+        row_limit=args.limit,
+        restricted=not args.show_samples,
+    )
+    report = audit_file(args.input, options, policy)
+    if args.out:
+        out = Path(args.out)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(report.to_dict(), indent=2) + "\n", encoding="utf-8")
+    if args.json:
+        _print_json(report.to_dict())
+    else:
+        print(format_audit(report))
+    return 0
+
+
 def _inspect(args: argparse.Namespace) -> int:
     info = detect(args.value)
     _print_json(info.to_public_dict())
@@ -269,6 +294,20 @@ def build_parser() -> argparse.ArgumentParser:
     rec_parser.add_argument("--measured", help="benchmark result JSON to use")
     rec_parser.add_argument("--json", action="store_true")
     rec_parser.set_defaults(func=_recommend)
+
+
+    audit_parser = subparsers.add_parser("audit", help="classify a hash dump without cracking it")
+    audit_parser.add_argument("input", help="CSV, TSV, JSON, or JSONL user dump")
+    audit_parser.add_argument("--column", help="hash column name (auto-detected when omitted)")
+    audit_parser.add_argument("--id-column", help="identifier column (optional)")
+    audit_parser.add_argument("--format", default="auto", choices=["auto", "csv", "tsv", "json", "jsonl"])
+    audit_parser.add_argument("--delimiter", help="CSV delimiter")
+    audit_parser.add_argument("--encoding", default="utf-8-sig")
+    audit_parser.add_argument("--limit", type=int, default=DEFAULT_AUDIT_ROW_LIMIT)
+    audit_parser.add_argument("--show-samples", action="store_true", help="include masked samples instead of aggregate-only output")
+    audit_parser.add_argument("--json", action="store_true")
+    audit_parser.add_argument("--out", help="write the report JSON here")
+    audit_parser.set_defaults(func=_audit)
 
     inspect_parser = subparsers.add_parser("inspect", help="identify a stored hash without displaying it")
     inspect_parser.add_argument("value")
