@@ -6,6 +6,7 @@ import argparse
 import getpass
 import json
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -21,6 +22,7 @@ from .benchmark import (
     save_run,
     summary_table,
 )
+from .cost import CostModelError, CostReport, compare_algorithms, estimate_cost, format_cost_table, load_examples
 from .config import (
     DEFAULT_AUDIT_ROW_LIMIT,
     DEFAULT_CONCURRENCY,
@@ -125,6 +127,42 @@ def _verify(args: argparse.Namespace) -> int:
         )
     )
     return 0 if result.ok else 1
+
+
+def _cost(args: argparse.Namespace) -> int:
+    examples = load_examples(args.examples) if args.examples else None
+    if args.compare:
+        report = compare_algorithms(
+            args.guesses,
+            parallel=args.parallel,
+            cost_per_hour_usd=args.cost_per_hour,
+            examples=examples,
+        )
+    else:
+        estimate = estimate_cost(
+            args.algorithm,
+            _parse_pairs(args.params or "{}"),
+            args.guesses,
+            parallel=args.parallel,
+            cost_per_hour_usd=args.cost_per_hour,
+            examples=examples,
+        )
+        report = CostReport(
+            generated_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            label="single attacker cost estimate",
+            assumptions={
+                "guesses": args.guesses,
+                "parallel_accelerators": args.parallel,
+                "cost_per_hour_usd": args.cost_per_hour,
+            },
+            estimates=[estimate],
+            limitations=(examples or load_examples()).get("limitations", []),
+        )
+    if args.json:
+        _print_json(report.to_dict())
+    else:
+        print(format_cost_table(report))
+    return 0
 
 
 def _screen(args: argparse.Namespace) -> int:
@@ -426,6 +464,17 @@ def build_parser() -> argparse.ArgumentParser:
     dash_parser.add_argument("--no-open", action="store_true", help="do not open a browser")
     dash_parser.set_defaults(func=_dashboard)
 
+    cost_parser = subparsers.add_parser("cost", help="estimate attacker time and rental cost from illustrative rates")
+    cost_parser.add_argument("--algorithm", default="argon2id")
+    cost_parser.add_argument("--params", help="JSON parameters for the algorithm")
+    cost_parser.add_argument("--guesses", type=float, default=1e12, help="candidate count (default: 1e12)")
+    cost_parser.add_argument("--parallel", type=int, default=1, help="number of identical accelerators")
+    cost_parser.add_argument("--cost-per-hour", type=float, help="USD per accelerator-hour")
+    cost_parser.add_argument("--examples", help="attacker examples JSON path")
+    cost_parser.add_argument("--compare", action="store_true", help="compare policy-recommended configurations")
+    cost_parser.add_argument("--json", action="store_true")
+    cost_parser.set_defaults(func=_cost)
+
     screen_parser = subparsers.add_parser("screen", help="screen a password against policy, blocklist, and optionally breaches")
     screen_parser.add_argument("--username", help="account identifier used to reject context words")
     screen_parser.add_argument("--mfa", action="store_true", help="apply the MFA password length floor")
@@ -446,7 +495,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         return int(args.func(args))
-    except (PolicyError, HashError, MigrationError, ValueError) as exc:
+    except (PolicyError, HashError, MigrationError, CostModelError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     except KeyboardInterrupt:
