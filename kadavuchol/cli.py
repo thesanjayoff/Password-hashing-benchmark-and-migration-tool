@@ -1,0 +1,293 @@
+"""Command-line entry point."""
+
+from __future__ import annotations
+
+import argparse
+import getpass
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+from . import APP_NAME, __version__
+from .benchmark import (
+    BenchmarkTarget,
+    benchmark_targets,
+    calibrate,
+    default_targets,
+    load_run,
+    measure_target,
+    save_run,
+    summary_table,
+)
+from .config import DEFAULT_CONCURRENCY, DEFAULT_LATENCY_P95_MS, DEFAULT_MEMORY_BUDGET_MIB
+from .formats import detect
+from .hashing import HashError, hash_password, hash_for_benchmark
+from .policy import PolicyError, load_policy, policy_warnings
+from .recommend import RecommendationRequest, format_report, recommend
+from .verify import verify_password
+
+
+def _read_secret(prompt: str = "Password: ", stdin: bool = False) -> str:
+    if stdin:
+        return sys.stdin.readline().rstrip("\r\n")
+    return getpass.getpass(prompt)
+
+
+def _print_json(data: Any) -> None:
+    print(json.dumps(data, indent=2, sort_keys=True))
+
+
+def _policy(args: argparse.Namespace) -> int:
+    policy = load_policy(args.policy, args.overrides)
+    if args.policy_command == "export":
+        target = Path(args.output or "policy-export.json")
+        policy.export(target)
+        print(f"wrote {target}")
+        return 0
+    data = policy.to_dict()
+    if args.policy_command == "show" or args.policy_command is None:
+        _print_json(
+            {
+                "version": policy.version,
+                "generated_at": policy.generated_at.isoformat() if policy.generated_at else None,
+                "review_due": policy.review_due.isoformat() if policy.review_due else None,
+                "stale": policy.stale_info(),
+                "algorithms": {
+                    name: {
+                        "minimum": policy.minimum(name),
+                        "recommended": policy.recommended(name),
+                    }
+                    for name in sorted(policy.algorithms)
+                },
+                "password_policy": policy.password_policy,
+                "sources": [source.get("id") for source in policy.sources],
+            }
+        )
+        return 0
+    if args.policy_command == "check":
+        warnings = policy_warnings(policy)
+        if not warnings:
+            print("policy is current and linked to its sources")
+            return 0
+        for warning in warnings:
+            print(f"warning: {warning}")
+        return 1
+    return 2
+
+
+def _hash(args: argparse.Namespace) -> int:
+    secret = _read_secret(stdin=args.password_stdin)
+    if not secret:
+        print("error: empty password refused", file=sys.stderr)
+        return 2
+    try:
+        encoded = hash_password(
+            secret,
+            args.algorithm,
+            _parse_pairs(args.params),
+            allow_unsafe=args.allow_unsafe,
+        )
+    except HashError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    print(encoded)
+    return 0
+
+
+def _verify(args: argparse.Namespace) -> int:
+    secret = _read_secret(stdin=args.password_stdin)
+    result = verify_password(secret, args.encoded)
+    print(
+        json.dumps(
+            {
+                "ok": result.ok,
+                "scheme": result.scheme,
+                "needs_rehash": result.needs_rehash,
+                "reasons": result.reasons,
+                "masked": result.info.masked() if result.info else "",
+            },
+            indent=2,
+        )
+    )
+    return 0 if result.ok else 1
+
+
+def _parse_pairs(raw: str | None) -> dict[str, Any]:
+    if not raw:
+        return {}
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise SystemExit(f"invalid JSON parameters: {exc}")
+    if not isinstance(data, dict):
+        raise SystemExit("parameters must be a JSON object")
+    return data
+
+
+def _benchmark(args: argparse.Namespace) -> int:
+    policy = load_policy(args.policy, args.overrides)
+    if args.calibrate:
+        selected = calibrate(
+            policy=policy,
+            latency_budget_ms=args.latency_budget,
+            memory_budget_mib=args.memory_budget,
+            algorithms=args.algorithm or ("argon2id", "scrypt", "bcrypt", "pbkdf2_sha256"),
+            samples=args.samples,
+            concurrency=args.concurrency,
+        )
+        if args.json:
+            _print_json([item.to_dict() for item in selected])
+        else:
+            print(summary_table(selected))
+        if not args.no_save:
+            from .benchmark import BenchmarkRun, host_metadata  # local import keeps start-up light
+            from datetime import datetime, timezone
+
+            run = BenchmarkRun(
+                created_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                tool_version=__version__,
+                host=host_metadata(),
+                config={
+                    "samples": args.samples,
+                    "concurrency": args.concurrency,
+                    "calibrated": True,
+                    "latency_budget_ms": args.latency_budget,
+                    "memory_budget_mib": args.memory_budget,
+                },
+                measurements=selected,
+            )
+            path = save_run(run, args.out)
+            print(f"saved {path}")
+        return 0 if all(item.verified for item in selected) else 1
+
+    if args.algorithm:
+        targets = []
+        for name in args.algorithm:
+            spec = policy.algorithm(name)
+            if not spec:
+                print(f"error: unknown algorithm {name}", file=sys.stderr)
+                return 2
+            params = _parse_pairs(args.params) if args.params else dict(spec.get("recommended") or {})
+            targets.append(BenchmarkTarget(name, params))
+    else:
+        targets = default_targets(policy)
+    run = benchmark_targets(
+        targets,
+        samples=args.samples,
+        warmups=args.warmups,
+        concurrency=args.concurrency,
+        memory=not args.no_memory,
+        progress=None if args.json else (lambda message: print(message, file=sys.stderr)),
+    )
+    if args.json:
+        _print_json(run.to_dict())
+    else:
+        print(summary_table(run.measurements))
+    if not args.no_save:
+        path = save_run(run, args.out)
+        if not args.json:
+            print(f"saved {path}")
+    return 0 if all(item.verified for item in run.measurements) else 1
+
+
+def _recommend(args: argparse.Namespace) -> int:
+    policy = load_policy(args.policy, args.overrides)
+    measurements = None
+    if args.measured:
+        measurements = load_run(args.measured).measurements
+    request = RecommendationRequest(
+        latency_budget_ms=args.latency_budget,
+        memory_budget_mib=args.memory_budget,
+        peak_logins_per_second=args.peak_logins,
+        fips_required=args.fips,
+        long_passwords=not args.no_long_passwords,
+        allow_non_memory_hard=not args.memory_hard_only,
+        required_algorithms=args.require or [],
+    )
+    report = recommend(request, policy=policy, measurements=measurements)
+    if args.json:
+        _print_json(report.to_dict())
+    else:
+        print(format_report(report))
+    return 0 if report.recommendations else 1
+
+
+def _inspect(args: argparse.Namespace) -> int:
+    info = detect(args.value)
+    _print_json(info.to_public_dict())
+    return 0 if info.known else 1
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog=APP_NAME, description="Password hashing benchmark, audit, and migration toolkit")
+    parser.add_argument("--version", action="version", version=f"{APP_NAME} {__version__}")
+    parser.add_argument("--policy", help="path to a policy JSON file")
+    parser.add_argument("--overrides", help="path to organization policy overrides")
+    subparsers = parser.add_subparsers(dest="command", required=True)
+
+    policy_parser = subparsers.add_parser("policy", help="inspect or export policy data")
+    policy_parser.add_argument("policy_command", nargs="?", choices=["show", "check", "export"], default="show")
+    policy_parser.add_argument("--output", help="export path")
+    policy_parser.set_defaults(func=_policy)
+
+    hash_parser = subparsers.add_parser("hash", help="create a hash (password is read from a prompt or stdin)")
+    hash_parser.add_argument("--algorithm", default="argon2id")
+    hash_parser.add_argument("--params", help="JSON object of algorithm parameters")
+    hash_parser.add_argument("--allow-unsafe", action="store_true", help="allow fast, non-password hashes")
+    hash_parser.add_argument("--password-stdin", action="store_true", help="read the password from stdin")
+    hash_parser.set_defaults(func=_hash)
+
+    verify_parser = subparsers.add_parser("verify", help="verify a password against an encoded hash")
+    verify_parser.add_argument("encoded", help="encoded hash value")
+    verify_parser.add_argument("--password-stdin", action="store_true")
+    verify_parser.set_defaults(func=_verify)
+
+    bench_parser = subparsers.add_parser("benchmark", help="measure hash cost on this machine")
+    bench_parser.add_argument("--algorithm", action="append", help="algorithm to measure (repeatable)")
+    bench_parser.add_argument("--params", help="JSON parameters for a single --algorithm")
+    bench_parser.add_argument("--samples", type=int, default=5)
+    bench_parser.add_argument("--warmups", type=int, default=1)
+    bench_parser.add_argument("--concurrency", type=int, default=DEFAULT_CONCURRENCY)
+    bench_parser.add_argument("--latency-budget", type=float, default=DEFAULT_LATENCY_P95_MS)
+    bench_parser.add_argument("--memory-budget", type=float, default=DEFAULT_MEMORY_BUDGET_MIB)
+    bench_parser.add_argument("--calibrate", action="store_true", help="search for parameters inside the budgets")
+    bench_parser.add_argument("--no-memory", action="store_true", help="skip child-process memory measurement")
+    bench_parser.add_argument("--no-save", action="store_true")
+    bench_parser.add_argument("--out", help="result JSON path")
+    bench_parser.add_argument("--json", action="store_true")
+    bench_parser.set_defaults(func=_benchmark)
+
+    rec_parser = subparsers.add_parser("recommend", help="rank algorithms for stated constraints")
+    rec_parser.add_argument("--latency-budget", type=float, default=DEFAULT_LATENCY_P95_MS)
+    rec_parser.add_argument("--memory-budget", type=float, default=DEFAULT_MEMORY_BUDGET_MIB)
+    rec_parser.add_argument("--peak-logins", type=float, default=25.0)
+    rec_parser.add_argument("--fips", action="store_true", help="require a FIPS-approved construction")
+    rec_parser.add_argument("--no-long-passwords", action="store_true")
+    rec_parser.add_argument("--memory-hard-only", action="store_true")
+    rec_parser.add_argument("--require", action="append", help="restrict to an algorithm (repeatable)")
+    rec_parser.add_argument("--measured", help="benchmark result JSON to use")
+    rec_parser.add_argument("--json", action="store_true")
+    rec_parser.set_defaults(func=_recommend)
+
+    inspect_parser = subparsers.add_parser("inspect", help="identify a stored hash without displaying it")
+    inspect_parser.add_argument("value")
+    inspect_parser.set_defaults(func=_inspect)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    try:
+        return int(args.func(args))
+    except (PolicyError, HashError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    except KeyboardInterrupt:
+        print("\ninterrupted", file=sys.stderr)
+        return 130
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
