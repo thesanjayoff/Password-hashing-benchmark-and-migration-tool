@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>{{ app_name }} · hash cost lab</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <div class="grain" aria-hidden="true"></div>
+  <header class="topbar">
+    <a class="brand" href="/">
+      <span class="brand-mark" aria-hidden="true">[K]</span>
+      <span class="brand-name">{{ app_name }}</span>
+    </a>
+    <div class="topbar-meta">
+      <span class="pill" id="policy-pill">policy loading</span>
+      <span class="pill quiet">v{{ version }}</span>
+      <span class="pill quiet">localhost only</span>
+    </div>
+  </header>
+
+  <main class="shell">
+    <section class="hero">
+      <div class="hero-copy">
+        <p class="eyebrow">Hash cost lab</p>
+        <h1>Measure the work.<br><em>Then choose.</em></h1>
+        <p class="lede">Benchmark memory-hard hashing on this machine, rank options against your login budget, and classify an existing dump without cracking a single password.</p>
+      </div>
+      <div class="hero-aside">
+        <div class="stat-card">
+          <span class="stat-label">Policy</span>
+          <strong id="hero-policy">—</strong>
+          <span class="stat-note" id="hero-reviewed">loading</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">Last run</span>
+          <strong id="hero-run">none yet</strong>
+          <span class="stat-note" id="hero-host">run a benchmark to anchor recommendations</span>
+        </div>
+        <div class="stat-card accent">
+          <span class="stat-label">Data path</span>
+          <strong>Local only</strong>
+          <span class="stat-note">no uploads, no outbound calls</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" id="benchmark">
+      <div class="panel-head">
+        <div>
+          <p class="eyebrow">01 / Benchmark</p>
+          <h2>Cost on this machine</h2>
+        </div>
+        <span class="status" id="bench-status">idle</span>
+      </div>
+      <div class="panel-body split">
+        <form id="bench-form" class="form-stack">
+          <fieldset>
+            <legend>Algorithms</legend>
+            <div id="algorithm-grid" class="check-grid">
+              <label class="check"><input type="checkbox" value="argon2id" checked><span>Argon2id</span></label>
+              <label class="check"><input type="checkbox" value="scrypt"><span>scrypt</span></label>
+              <label class="check"><input type="checkbox" value="bcrypt"><span>bcrypt</span></label>
+              <label class="check"><input type="checkbox" value="pbkdf2_sha256"><span>PBKDF2-SHA256</span></label>
+              <label class="check"><input type="checkbox" value="pbkdf2_sha512"><span>PBKDF2-SHA512</span></label>
+            </div>
+          </fieldset>
+          <div class="field-row">
+            <label class="field">Samples
+              <input type="number" id="bench-samples" min="1" max="9" value="3">
+            </label>
+            <label class="field">Concurrency
+              <input type="number" id="bench-concurrency" min="1" max="16" value="1">
+            </label>
+            <label class="check inline"><input type="checkbox" id="bench-memory" checked><span>Measure memory</span></label>
+          </div>
+          <button class="btn primary" type="submit">Run benchmark</button>
+          <p class="hint">Parameters come from the cited policy. Samples are timed sequentially; nothing leaves the machine.</p>
+        </form>
+        <div class="result-stack">
+          <div class="chart-wrap">
+            <canvas id="bench-chart" width="720" height="260" aria-label="Benchmark chart"></canvas>
+            <p class="empty" id="bench-empty">No measurements yet.</p>
+          </div>
+          <div class="table-wrap">
+            <table id="bench-table">
+              <thead><tr><th>Algorithm</th><th>p50</th><th>p95</th><th>hashes/s</th><th>memory</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="panel-grid">
+      <section class="panel" id="recommend">
+        <div class="panel-head">
+          <div>
+            <p class="eyebrow">02 / Recommend</p>
+            <h2>Fit to your login budget</h2>
+          </div>
+          <span class="status" id="rec-status">idle</span>
+        </div>
+        <form id="rec-form" class="form-stack">
+          <div class="field-row">
+            <label class="field">p95 budget (ms)
+              <input type="number" id="rec-latency" min="50" max="5000" value="300">
+            </label>
+            <label class="field">Memory (MiB)
+              <input type="number" id="rec-memory" min="16" max="4096" value="512">
+            </label>
+            <label class="field">Peak logins/s
+              <input type="number" id="rec-peak" min="1" max="10000" value="25">
+            </label>
+          </div>
+          <div class="field-row">
+            <label class="check"><input type="checkbox" id="rec-fips"><span>FIPS required</span></label>
+            <label class="check"><input type="checkbox" id="rec-long" checked><span>Long passwords</span></label>
+          </div>
+          <button class="btn" type="submit">Rank algorithms</button>
+          <p class="hint">Measured results are used when they fit the stated budgets; otherwise the answer is policy-only and says so.</p>
+        </form>
+        <div id="rec-results" class="cards"></div>
+      </section>
+
+      <section class="panel" id="audit">
+        <div class="panel-head">
+          <div>
+            <p class="eyebrow">03 / Audit</p>
+            <h2>Classify a dump</h2>
+          </div>
+          <span class="status" id="audit-status">idle</span>
+        </div>
+        <form id="audit-form" class="form-stack">
+          <label class="upload">
+            <input type="file" id="audit-file" accept=".csv,.tsv,.json,.jsonl,.ndjson,.txt" required>
+            <span class="upload-label">Drop or choose a user export</span>
+            <span class="upload-note" id="audit-filename">CSV, TSV, JSON, or JSONL · max 25 MiB</span>
+          </label>
+          <div class="field-row">
+            <label class="field">Hash column <span class="optional">optional</span>
+              <input type="text" id="audit-column" placeholder="auto-detect">
+            </label>
+            <label class="check inline"><input type="checkbox" id="audit-samples"><span>Show masked samples</span></label>
+          </div>
+          <button class="btn" type="submit">Audit dump</button>
+          <p class="hint">The upload is written to a temporary file, classified, and deleted. Only aggregate counts and masked prefixes are returned.</p>
+        </form>
+        <div id="audit-summary" class="audit-summary empty">No audit run yet.</div>
+        <div class="table-wrap">
+          <table id="audit-table">
+            <thead><tr><th>Format</th><th>Rows</th><th>Migration target</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div id="audit-notes" class="notes"></div>
+      </section>
+    </div>
+
+    <section class="panel" id="policy">
+      <div class="panel-head">
+        <div>
+          <p class="eyebrow">04 / Policy</p>
+          <h2>What the tool believes</h2>
+        </div>
+        <span class="pill quiet" id="policy-version">—</span>
+      </div>
+      <div class="panel-body policy-grid">
+        <div>
+          <h3>Algorithm order</h3>
+          <ol id="policy-algorithms" class="ranked"></ol>
+        </div>
+        <div>
+          <h3>Password rules</h3>
+          <dl id="policy-password" class="facts"></dl>
+        </div>
+        <div>
+          <h3>Warnings</h3>
+          <ul id="policy-warnings" class="warnings"></ul>
+        </div>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <p>{{ data_handling }}</p>
+      <p>{{ outbound }}</p>
+      <p class="footer-strong">Defensive use only. No cracking, guessing, or password recovery.</p>
+    </footer>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="/static/app.js" defer></script>
+</body>
+</html>

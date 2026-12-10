@@ -21,7 +21,13 @@ from .benchmark import (
     save_run,
     summary_table,
 )
-from .config import DEFAULT_AUDIT_ROW_LIMIT, DEFAULT_CONCURRENCY, DEFAULT_LATENCY_P95_MS, DEFAULT_MEMORY_BUDGET_MIB
+from .config import (
+    DEFAULT_AUDIT_ROW_LIMIT,
+    DEFAULT_CONCURRENCY,
+    DEFAULT_LATENCY_P95_MS,
+    DEFAULT_LOCAL_BIND,
+    DEFAULT_MEMORY_BUDGET_MIB,
+)
 from .formats import detect
 from .hashing import HashError, hash_password, hash_for_benchmark
 from .migration import (
@@ -288,6 +294,26 @@ def _migrate(args: argparse.Namespace) -> int:
     return 0 if stats.failed == 0 else 1
 
 
+def _dashboard(args: argparse.Namespace) -> int:
+    if args.host not in {"127.0.0.1", "localhost", "::1"}:
+        raise ValueError("the dashboard only binds to a loopback address")
+    if not 1 <= args.port <= 65535:
+        raise ValueError("port must be between 1 and 65535")
+    import uvicorn
+
+    from .dashboard.app import app as dashboard_app
+
+    url = f"http://{args.host}:{args.port}/"
+    print(f"{APP_NAME} dashboard: {url}")
+    print("Local only. Press Ctrl+C to stop.")
+    if not args.no_open:
+        import webbrowser
+
+        webbrowser.open(url)
+    uvicorn.run(dashboard_app, host=args.host, port=args.port, log_level="warning")
+    return 0
+
+
 def _inspect(args: argparse.Namespace) -> int:
     info = detect(args.value)
     _print_json(info.to_public_dict())
@@ -379,6 +405,12 @@ def build_parser() -> argparse.ArgumentParser:
     migrate_parser.add_argument("--progress", action="store_true")
     migrate_parser.add_argument("--json", action="store_true")
     migrate_parser.set_defaults(func=_migrate)
+    dash_parser = subparsers.add_parser("dashboard", help="run the local-only benchmark and audit dashboard")
+    dash_parser.add_argument("--host", default=DEFAULT_LOCAL_BIND, help="loopback address only")
+    dash_parser.add_argument("--port", type=int, default=8765)
+    dash_parser.add_argument("--no-open", action="store_true", help="do not open a browser")
+    dash_parser.set_defaults(func=_dashboard)
+
     inspect_parser = subparsers.add_parser("inspect", help="identify a stored hash without displaying it")
     inspect_parser.add_argument("value")
     inspect_parser.set_defaults(func=_inspect)
@@ -390,7 +422,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         return int(args.func(args))
-    except (PolicyError, HashError, MigrationError) as exc:
+    except (PolicyError, HashError, MigrationError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     except KeyboardInterrupt:
