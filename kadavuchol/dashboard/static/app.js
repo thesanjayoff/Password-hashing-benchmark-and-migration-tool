@@ -96,10 +96,11 @@ function renderPolicy(policy) {
 
   const password = policy.password_policy || {};
   const facts = [
-    ["Minimum length", password.min_length],
+    ["Minimum single-factor", password.min_length_single_factor],
+    ["Minimum with MFA", password.min_length_with_mfa],
     ["Maximum supported", password.max_length_supported],
     ["Composition rules", password.composition_rules],
-    ["Rotation", password.rotation],
+    ["Rotation", password.periodic_rotation],
   ];
   $("#policy-password").innerHTML = facts
     .map(

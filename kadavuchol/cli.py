@@ -38,6 +38,7 @@ from .migration import (
 )
 from .policy import PolicyError, load_policy, policy_warnings
 from .recommend import RecommendationRequest, format_report, recommend
+from .screening import screen_password
 from .verify import verify_password
 
 
@@ -124,6 +125,20 @@ def _verify(args: argparse.Namespace) -> int:
         )
     )
     return 0 if result.ok else 1
+
+
+def _screen(args: argparse.Namespace) -> int:
+    secret = _read_secret(stdin=args.password_stdin)
+    context = [args.username] if args.username else []
+    result = screen_password(
+        secret,
+        context=context,
+        mfa=args.mfa,
+        min_length=args.min_length,
+        check_breach=args.hibp,
+    )
+    _print_json(result.to_dict())
+    return 0 if result.allowed else 1
 
 
 def _parse_pairs(raw: str | None) -> dict[str, Any]:
@@ -410,6 +425,15 @@ def build_parser() -> argparse.ArgumentParser:
     dash_parser.add_argument("--port", type=int, default=8765)
     dash_parser.add_argument("--no-open", action="store_true", help="do not open a browser")
     dash_parser.set_defaults(func=_dashboard)
+
+    screen_parser = subparsers.add_parser("screen", help="screen a password against policy, blocklist, and optionally breaches")
+    screen_parser.add_argument("--username", help="account identifier used to reject context words")
+    screen_parser.add_argument("--mfa", action="store_true", help="apply the MFA password length floor")
+    screen_parser.add_argument("--min-length", type=int, help="override the policy minimum length")
+    screen_parser.add_argument("--hibp", action="store_true", help="opt in to the Pwned Passwords range API")
+    screen_parser.add_argument("--password-stdin", action="store_true")
+    screen_parser.add_argument("--json", action="store_true", help="accepted for consistency; output is always JSON")
+    screen_parser.set_defaults(func=_screen)
 
     inspect_parser = subparsers.add_parser("inspect", help="identify a stored hash without displaying it")
     inspect_parser.add_argument("value")

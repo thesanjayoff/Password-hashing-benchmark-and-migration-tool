@@ -113,7 +113,13 @@ def _policy_summary() -> dict[str, Any]:
         "warnings": policy_warnings(policy),
         "password_policy": {
             key: policy.password_policy.get(key)
-            for key in ("min_length", "max_length_supported", "composition_rules", "rotation")
+            for key in (
+                "min_length_single_factor",
+                "min_length_with_mfa",
+                "max_length_supported",
+                "composition_rules",
+                "periodic_rotation",
+            )
         },
         "algorithms": {
             name: {
