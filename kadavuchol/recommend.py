@@ -89,14 +89,13 @@ def _find_measurement(
 ) -> Measurement | None:
     if not measurements:
         return None
-    eligible = [
-        item
-        for item in measurements
-        if item.algorithm == algorithm and item.verified and item.p95_ms <= budget_ms
-    ]
-    if not eligible:
-        return None
-    return max(eligible, key=lambda item: (item.p95_ms, json.dumps(item.params, sort_keys=True)))
+    verified = [item for item in measurements if item.algorithm == algorithm and item.verified]
+    eligible = [item for item in verified if item.p95_ms <= budget_ms]
+    if eligible:
+        return max(eligible, key=lambda item: (item.p95_ms, json.dumps(item.params, sort_keys=True)))
+    if verified:
+        return min(verified, key=lambda item: (item.p95_ms, json.dumps(item.params, sort_keys=True)))
+    return None
 
 
 def _policy_params(policy: Policy, algorithm: str, request: RecommendationRequest) -> dict[str, Any] | None:
@@ -155,7 +154,12 @@ def _add(
         rejected.append({"algorithm": algorithm, "reason": "not in the operator's required algorithm list"})
         return
     score = BASE_SCORES[algorithm] + score_adjustment
-    fit = "measured within budget" if measured else "policy default; latency not verified on this host"
+    if measured and measured.p95_ms <= request.latency_budget_ms:
+        fit = "measured within budget"
+    elif measured:
+        fit = f"measured p95 {measured.p95_ms:.0f} ms exceeds the {request.latency_budget_ms:.0f} ms budget"
+    else:
+        fit = "policy default; latency not verified on this host"
     citations = policy.citations(algorithm)
     recommendations.append(
         Recommendation(

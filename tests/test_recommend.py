@@ -51,3 +51,31 @@ def test_report_contains_citations_and_disclaimer() -> None:
     text = format_report(recommend())
     assert "citations:" in text
     assert "not a security guarantee" in text
+
+
+def test_over_budget_measurement_is_reported_not_hidden() -> None:
+    measured = Measurement(
+        algorithm="scrypt",
+        name="scrypt(N=131072, r=8, p=1)",
+        params={"N": 131072, "r": 8, "p": 1},
+        samples=1,
+        warmups=0,
+        mean_ms=500.0,
+        p50_ms=500.0,
+        p95_ms=500.0,
+        p99_ms=500.0,
+        min_ms=500.0,
+        max_ms=500.0,
+        stdev_ms=0.0,
+        hashes_per_second=2.0,
+        concurrent_hashes_per_second=2.0,
+        concurrency=1,
+        memory_peak_mib=128.0,
+        memory_delta_mib=0.0,
+        verified=True,
+    )
+    report = recommend(RecommendationRequest(latency_budget_ms=100), measurements=[measured])
+    scrypt = next(item for item in report.recommendations if item.algorithm == "scrypt")
+    assert scrypt.measured_p95_ms == 500.0
+    assert scrypt.parameter_source == "measured"
+    assert "exceeds" in scrypt.fit
