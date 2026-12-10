@@ -64,6 +64,7 @@ def verify_and_upgrade(
     policy: Policy | None = None,
     pepper_store: Any = None,
     require_pepper: bool = False,
+    upgrade_any: bool = False,
 ) -> LazyUpgradeResult:
     """Verify an old hash and return a replacement only when it is safe."""
 
@@ -71,7 +72,8 @@ def verify_and_upgrade(
     result = verify_password(password, stored, pepper_store=pepper_store, allow_plaintext=False)
     if not result.ok:
         return LazyUpgradeResult(False, False, stored, result.scheme, "verification failed; hash unchanged")
-    flagged = needs_rehash(stored, policy, pepper_store=pepper_store, require_pepper=require_pepper)
+    forced = upgrade_any and detect(stored).scheme != target_algorithm
+    flagged = forced or needs_rehash(stored, policy, pepper_store=pepper_store, require_pepper=require_pepper)
     if not flagged:
         return LazyUpgradeResult(True, False, stored, result.scheme, "hash already meets policy")
     try:
