@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "label": "ILLUSTRATIVE EXAMPLES ONLY - not measurements of your hardware",
+  "notes": "These figures are for orientation and for testing the cost model. Replace them with hashcat benchmark output from your own hardware, or with published figures and their source. This tool never runs password guessing.",
+  "attacker": {
+    "hardware": "Example: one rented GPU-class accelerator",
+    "cost_per_hour_usd": 0.50,
+    "cost_source": "Example placeholder, not a market quote",
+    "parallelism": "The model assumes linear scaling with the number of identical accelerators; memory-hard functions reduce the benefit of wide parallelism in practice."
+  },
+  "example_hash_rates_per_second": [
+    { "algorithm": "md5", "configuration": "single MD5", "guesses_per_second": 164000000000, "hashcat_mode": 0, "source": "Illustrative figure derived from published consumer-GPU MD5 rates; not measured by this tool" },
+    { "algorithm": "sha1", "configuration": "single SHA-1", "guesses_per_second": 50000000000, "hashcat_mode": 100, "source": "Illustrative figure; published GPU rates vary by model and driver" },
+    { "algorithm": "sha256", "configuration": "single SHA-256", "guesses_per_second": 22000000000, "hashcat_mode": 1400, "source": "Illustrative figure; published GPU rates vary" },
+    { "algorithm": "sha512", "configuration": "single SHA-512", "guesses_per_second": 7000000000, "hashcat_mode": 1700, "source": "Illustrative figure; published GPU rates vary" },
+    { "algorithm": "bcrypt", "configuration": "cost 5", "guesses_per_second": 20000, "hashcat_mode": 3200, "source": "Illustrative figure; bcrypt cost 5 is far below current policy" },
+    { "algorithm": "bcrypt", "configuration": "cost 10", "guesses_per_second": 700, "hashcat_mode": 3200, "source": "Illustrative figure; every +1 cost halves the rate" },
+    { "algorithm": "bcrypt", "configuration": "cost 12", "guesses_per_second": 175, "hashcat_mode": 3200, "source": "Illustrative figure; every +1 cost halves the rate" },
+    { "algorithm": "pbkdf2_sha256", "configuration": "600000 iterations", "guesses_per_second": 3200, "hashcat_mode": 10900, "source": "Illustrative figure; GPU PBKDF2 rates depend strongly on iteration count" },
+    { "algorithm": "pbkdf2_sha512", "configuration": "210000 iterations", "guesses_per_second": 5200, "hashcat_mode": 12100, "source": "Illustrative figure" },
+    { "algorithm": "scrypt", "configuration": "N=131072, r=8, p=1", "guesses_per_second": 300, "hashcat_mode": 8900, "source": "Illustrative figure; memory-hard, so wide parallel hardware gains are limited" },
+    { "algorithm": "argon2id", "configuration": "m=65536, t=3, p=4", "guesses_per_second": 420, "hashcat_mode": 34000, "source": "Illustrative figure; memory-hard, so wide parallel hardware gains are limited" }
+  ],
+  "hashcat_mode_map": {
+    "0": "md5",
+    "100": "sha1",
+    "1400": "sha256",
+    "1700": "sha512",
+    "3200": "bcrypt",
+    "8900": "scrypt",
+    "10900": "pbkdf2_sha256",
+    "12100": "pbkdf2_sha512",
+    "34000": "argon2id"
+  },
+  "password_strength_examples": [
+    { "label": "top-10 blocklisted password", "example_pattern": "a password ranked near the top of a public breach corpus", "guesses_estimate": 10, "source": "public breach-corpus rank research; example only" },
+    { "label": "top-1000 blocklisted password", "example_pattern": "a password ranked within the top 1,000 of a public corpus", "guesses_estimate": 1000, "source": "public breach-corpus rank research; example only" },
+    { "label": "8 lowercase letters, random", "example_pattern": "26^8 equally likely values", "guesses_estimate": 104000000000, "source": "keyspace arithmetic, not observed user behaviour" },
+    { "label": "12 mixed-case letters and digits, random", "example_pattern": "62^12 equally likely values", "guesses_estimate": 1500000000000000000000, "source": "keyspace arithmetic, not observed user behaviour" },
+    { "label": "4-word passphrase from a 7776-word list", "example_pattern": "7776^4 equally likely combinations", "guesses_estimate": 3650000000000000, "source": "keyspace arithmetic using the EFF long-wordlist size; example only" }
+  ],
+  "limitations": [
+    "The attacker cannot be modelled precisely from a hash rate alone.",
+    "Real attackers use dictionaries, rules, masks, and leaked data; raw rates are an upper bound for brute force, not a prediction.",
+    "Hardware purchase, electricity, cooling, replacement, and engineering time are excluded.",
+    "Memory-hard functions reduce the advantage of parallel hardware, but efficient custom implementations can narrow the gap.",
+    "Estimates are a rough comparison and must not be used to make safety-critical claims."
+  ]
+}

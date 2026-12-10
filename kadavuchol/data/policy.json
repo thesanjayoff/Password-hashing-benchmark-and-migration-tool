@@ -1,0 +1,251 @@
+{
+  "schema_version": 1,
+  "policy_version": "2026.1",
+  "generated_at": "2026-12-10",
+  "review_due": "2027-06-10",
+  "stale_after_days": 180,
+  "title": "Password hashing guidance baseline",
+  "notes": "Guidance is data, not code. Organizations may override these values with their own policy file. Revision history is recorded because recommendations have changed over time and differ between sources and versions.",
+  "sources": [
+    {
+      "id": "owasp-password-storage",
+      "title": "OWASP Password Storage Cheat Sheet",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html",
+      "version": "accessed 2026-12-10",
+      "date": "2026-12-10",
+      "used_for": "Argon2id, scrypt, bcrypt, PBKDF2 minimums and pepper guidance"
+    },
+    {
+      "id": "owasp-authentication",
+      "title": "OWASP Authentication Cheat Sheet",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html",
+      "version": "accessed 2026-12-10",
+      "date": "2026-12-10",
+      "used_for": "login error handling, rate limiting, enumeration resistance"
+    },
+    {
+      "id": "rfc9106",
+      "title": "RFC 9106: Argon2 Memory-Hard Function for Password Hashing and Proof-of-Work Applications",
+      "url": "https://www.rfc-editor.org/rfc/rfc9106",
+      "version": "RFC 9106, September 2021",
+      "date": "2021-09",
+      "used_for": "Argon2id recommended parameter options and memory-hardness rationale"
+    },
+    {
+      "id": "rfc7914",
+      "title": "RFC 7914: The scrypt Password-Based Key Derivation Function",
+      "url": "https://www.rfc-editor.org/rfc/rfc7914",
+      "version": "RFC 7914, August 2016",
+      "date": "2016-08",
+      "used_for": "scrypt definitions and parameter meaning"
+    },
+    {
+      "id": "nist-sp-800-63b",
+      "title": "NIST SP 800-63B-4: Digital Identity Guidelines, Authentication and Authenticator Management",
+      "url": "https://pages.nist.gov/800-63-4/sp800-63b.html",
+      "version": "SP 800-63B-4 (current revision at review date)",
+      "date": "2025",
+      "used_for": "password length policy, blocklist screening, no forced rotation, no composition rules"
+    },
+    {
+      "id": "nist-sp-800-132",
+      "title": "NIST SP 800-132: Recommendation for Password-Based Key Derivation",
+      "url": "https://csrc.nist.gov/pubs/sp/800/132/final",
+      "version": "SP 800-132, December 2010",
+      "date": "2010-12",
+      "used_for": "PBKDF2 iteration and salt guidance"
+    },
+    {
+      "id": "phc",
+      "title": "Password Hashing Competition",
+      "url": "https://www.password-hashing.net/",
+      "version": "2015 result",
+      "date": "2015",
+      "used_for": "Argon2 selection context"
+    }
+  ],
+  "algorithms": {
+    "argon2id": {
+      "display": "Argon2id",
+      "family": "argon2",
+      "password_suitable": true,
+      "fips_140": false,
+      "recommended": { "m": 65536, "t": 3, "p": 4 },
+      "recommended_reason": "OWASP baseline raised to a memory-hard target; the RFC 9106 second recommended option is 64 MiB, three passes, four lanes. Stronger than the cheat sheet minimum and widely deployable.",
+      "minimum": { "m": 19456, "t": 2, "p": 1 },
+      "minimum_reason": "OWASP current minimum: 19 MiB, 2 iterations, 1 degree of parallelism.",
+      "hard_max": { "m": 4194304, "t": 64, "p": 64 },
+      "history": [
+        { "date": "2021-09", "note": "RFC 9106 recommends 2 GiB / t=1 / p=4 as first option and 64 MiB / t=3 / p=4 as second option." },
+        { "date": "2024", "note": "OWASP guidance converged on Argon2id with a 19 MiB / t=2 / p=1 minimum; earlier guidance differed and older deployments often used lower memory." }
+      ],
+      "encoded_hint": "$argon2id$v=19$m=65536,t=3,p=4$<salt>$<hash>"
+    },
+    "scrypt": {
+      "display": "scrypt",
+      "family": "scrypt",
+      "password_suitable": true,
+      "fips_140": false,
+      "recommended": { "N": 131072, "r": 8, "p": 1 },
+      "recommended_reason": "OWASP current scrypt option: N=2^17, r=8, p=1 (132 MiB of memory per hash).",
+      "minimum": { "N": 131072, "r": 8, "p": 1 },
+      "minimum_reason": "OWASP current minimum scrypt configuration.",
+      "hard_max": { "N": 1048576, "r": 32, "p": 16 },
+      "history": [
+        { "date": "2016-08", "note": "RFC 7914 defines scrypt; memory use is approximately 128*N*r bytes." }
+      ],
+      "encoded_hint": "scrypt:N:r:p$<salt>$<hex hash>"
+    },
+    "bcrypt": {
+      "display": "bcrypt",
+      "family": "bcrypt",
+      "password_suitable": true,
+      "fips_140": false,
+      "recommended": { "cost": 12 },
+      "recommended_reason": "Work factor 12 is a pragmatic current baseline. OWASP accepts 10 or more; raise it when latency allows.",
+      "minimum": { "cost": 10 },
+      "minimum_reason": "OWASP minimum work factor of 10. Anything lower is below current guidance.",
+      "hard_max": { "cost": 16 },
+      "input_limit_bytes": 72,
+      "history": [
+        { "date": "2026-12-10", "note": "bcrypt truncates inputs at 72 bytes; long passwords require pre-hashing with a scheme such as bcrypt_sha256 or a different algorithm." },
+        { "date": "2024", "note": "Work-factor advice has shifted upward over time; cost 10 is a floor, not a target." }
+      ],
+      "encoded_hint": "$2b$12$<salt+hash>"
+    },
+    "pbkdf2_sha256": {
+      "display": "PBKDF2-HMAC-SHA256",
+      "family": "pbkdf2",
+      "password_suitable": true,
+      "fips_140": true,
+      "recommended": { "iterations": 600000 },
+      "recommended_reason": "OWASP current iteration floor for PBKDF2-HMAC-SHA256. Choose it only when FIPS-140 compliance or platform constraints require PBKDF2.",
+      "minimum": { "iterations": 600000 },
+      "minimum_reason": "OWASP current minimum for PBKDF2-HMAC-SHA256.",
+      "hard_max": { "iterations": 10000000 },
+      "history": [
+        { "date": "2023", "note": "OWASP raised PBKDF2-HMAC-SHA256 guidance from 310,000 to 600,000 iterations." }
+      ],
+      "encoded_hint": "pbkdf2_sha256$600000$<salt>$<base64 hash>"
+    },
+    "pbkdf2_sha512": {
+      "display": "PBKDF2-HMAC-SHA512",
+      "family": "pbkdf2",
+      "password_suitable": true,
+      "fips_140": true,
+      "recommended": { "iterations": 210000 },
+      "recommended_reason": "OWASP current iteration floor for PBKDF2-HMAC-SHA512.",
+      "minimum": { "iterations": 210000 },
+      "minimum_reason": "OWASP current minimum for PBKDF2-HMAC-SHA512.",
+      "hard_max": { "iterations": 10000000 },
+      "history": [
+        { "date": "2023", "note": "OWASP lists 210,000 iterations for PBKDF2-HMAC-SHA512." }
+      ],
+      "encoded_hint": "pbkdf2_sha512$210000$<salt>$<base64 hash>"
+    },
+    "pbkdf2_sha1": {
+      "display": "PBKDF2-HMAC-SHA1 (legacy)",
+      "family": "pbkdf2",
+      "password_suitable": false,
+      "fips_140": true,
+      "recommended": { "iterations": 1300000 },
+      "recommended_reason": "Legacy compatibility only; migrate away. Listed because many frameworks still emit it.",
+      "minimum": { "iterations": 1300000 },
+      "minimum_reason": "OWASP legacy floor for PBKDF2-HMAC-SHA1.",
+      "hard_max": { "iterations": 10000000 },
+      "history": [],
+      "encoded_hint": "pbkdf2_sha1$1300000$<salt>$<base64 hash>"
+    },
+    "md5": {
+      "display": "MD5 (unsuitable for passwords)",
+      "family": "fast",
+      "password_suitable": false,
+      "fips_140": false,
+      "recommended": null,
+      "minimum": null,
+      "hard_max": null,
+      "risk": "critical",
+      "history": [],
+      "encoded_hint": "32 hex characters"
+    },
+    "sha1": {
+      "display": "SHA-1 (unsuitable for passwords)",
+      "family": "fast",
+      "password_suitable": false,
+      "fips_140": false,
+      "recommended": null,
+      "minimum": null,
+      "hard_max": null,
+      "risk": "critical",
+      "history": [],
+      "encoded_hint": "40 hex characters"
+    },
+    "sha256": {
+      "display": "SHA-256 (unsuitable for passwords)",
+      "family": "fast",
+      "password_suitable": false,
+      "fips_140": false,
+      "recommended": null,
+      "minimum": null,
+      "hard_max": null,
+      "risk": "critical",
+      "history": [],
+      "encoded_hint": "64 hex characters"
+    },
+    "sha512": {
+      "display": "SHA-512 (unsuitable for passwords)",
+      "family": "fast",
+      "password_suitable": false,
+      "fips_140": false,
+      "recommended": null,
+      "minimum": null,
+      "hard_max": null,
+      "risk": "critical",
+      "history": [],
+      "encoded_hint": "128 hex characters"
+    }
+  },
+  "legacy": {
+    "md5crypt": { "risk": "high", "reason": "Fast MD5-based crypt with only 1000 rounds; cracked at high rates on GPUs." },
+    "shacrypt": { "risk": "high", "reason": "SHA-crypt is better than MD5-crypt but still cheap compared with memory-hard functions." },
+    "phpass": { "risk": "high", "reason": "Portable phpass uses 8 rounds of MD5 by default and is not memory-hard." },
+    "mysql_old": { "risk": "critical", "reason": "Unsalted SHA1(SHA1(password)) with a 16-character truncated digest." },
+    "mysql_new": { "risk": "critical", "reason": "Unsalted SHA1(SHA1(password)) with a 41-character digest." },
+    "wordpress": { "risk": "medium", "reason": "Current WordPress formats use phpass or bcrypt; phpass variants remain weak." },
+    "drupal7": { "risk": "high", "reason": "Drupal 7 SHA-512 crypt with a low default count is cheap by modern standards." },
+    "django_legacy": { "risk": "critical", "reason": "Legacy Django md5/sha1 formats are unsalted or cheaply salted and must be upgraded." },
+    "spring_legacy": { "risk": "high", "reason": "Legacy Spring SHA-256/MD5 encoders often use low iterations and weak salt handling." },
+    "aspnet_identity": { "risk": "medium", "reason": "PBKDF2-HMAC-SHA256 with framework defaults; iteration counts vary and older defaults are low." },
+    "ldap": { "risk": "high", "reason": "Common LDAP schemes such as {SHA} and {SSHA} are fast unsalted or lightly salted hashes." },
+    "plaintext": { "risk": "critical", "reason": "A suspected plaintext password is an immediate incident; rotate credentials and investigate." },
+    "unknown": { "risk": "high", "reason": "Unrecognised format cannot be assessed; treat as unsafe until identified." }
+  },
+  "pepper": {
+    "recommended": true,
+    "reason": "A pepper is defense in depth against offline cracking after a database-only breach. It is not a replacement for Argon2id/scrypt/bcrypt/PBKDF2 and must never be stored in the database.",
+    "rotation_default_days": 365,
+    "storage": ["environment", "file", "vault-adapter"]
+  },
+  "password_policy": {
+    "source": "nist-sp-800-63b",
+    "revision": "SP 800-63B-4 (current revision at 2026-12-10)",
+    "min_length_single_factor": 15,
+    "min_length_with_mfa": 8,
+    "max_length_supported": 1024,
+    "max_length_minimum_requirement": 64,
+    "max_length_reason": "Verifiers SHALL accept at least 64 characters; this tool accepts up to a configurable safe limit and rejects oversized inputs to avoid denial of service.",
+    "allow_all_printable_ascii_and_unicode": true,
+    "composition_rules": "discouraged",
+    "periodic_rotation": "discouraged unless compromise is suspected",
+    "blocklist_screening": "required at registration and password change under SP 800-63B-4",
+    "notes": "Do not truncate passwords. Do not impose arbitrary complexity rules. Offer a password strength meter and blocklist screening. Allow paste and password managers."
+  },
+  "recommendation_defaults": {
+    "latency_p95_ms": 300.0,
+    "memory_budget_mib": 512.0,
+    "concurrency": 10,
+    "peak_logins_per_second": 25.0,
+    "fips_required": false,
+    "max_queue_wait_ms": 100.0
+  }
+}

@@ -1,0 +1,45 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "kadavuchol"
+version = "0.1.0"
+description = "Password hashing benchmark, audit, and migration toolkit"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+dependencies = [
+  "argon2-cffi==25.1.0",
+  "bcrypt==5.1.0",
+  "fastapi==0.166.0",
+  "uvicorn[standard]==0.56.0",
+  "jinja2==3.1.6",
+  "python-multipart==0.0.34",
+  "reportlab==5.1.3",
+  "psutil==7.2.2",
+  "SQLAlchemy==2.1.10",
+  "passlib==1.9.6",
+]
+
+[project.optional-dependencies]
+test = [
+  "pytest==9.2.0",
+  "httpx==0.29.0",
+  "django==6.1.4",
+  "flask==3.1.3",
+]
+db = ["SQLAlchemy==2.1.10"]
+
+[project.scripts]
+kadavuchol = "kadavuchol.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["kadavuchol*"]
+
+[tool.setuptools.package-data]
+kadavuchol = ["data/*.json", "dashboard/templates/*.html", "dashboard/static/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
