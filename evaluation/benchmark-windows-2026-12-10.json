@@ -1,0 +1,157 @@
+{
+  "created_at": "2026-12-10T10:20:58+00:00",
+  "tool_version": "0.1.0",
+  "host": {
+    "platform": "Windows-11-10.0.26300-SP0",
+    "machine": "AMD64",
+    "processor": "Intel64 Family 6 Model 197 Stepping 2, GenuineIntel",
+    "python": "3.12.10",
+    "cpu_count": 14,
+    "memory_total_mib": 15814.2,
+    "memory_available_mib": 4370.0
+  },
+  "config": {
+    "samples": 7,
+    "warmups": 2,
+    "concurrency": 2,
+    "password_bytes": 38,
+    "memory_measurement": true
+  },
+  "command": "benchmark",
+  "measurements": [
+    {
+      "algorithm": "argon2id",
+      "params": {
+        "m": 65536,
+        "t": 3,
+        "p": 4
+      },
+      "name": "argon2id(m=65536, p=4, t=3)",
+      "samples": 7,
+      "warmups": 2,
+      "p50_ms": 52.762,
+      "p95_ms": 54.117,
+      "p99_ms": 54.219,
+      "mean_ms": 51.988,
+      "stdev_ms": 1.94,
+      "min_ms": 49.285,
+      "max_ms": 54.245,
+      "hashes_per_second": 19.24,
+      "concurrency": 2,
+      "concurrent_hashes_per_second": 26.47,
+      "memory_peak_mib": 68.2,
+      "memory_delta_mib": 4.12,
+      "verified": true,
+      "masked": "$argon2...<97 chars>",
+      "notes": [
+        "memory is a child-process peak-working-set estimate"
+      ]
+    },
+    {
+      "algorithm": "scrypt",
+      "params": {
+        "N": 131072,
+        "r": 8,
+        "p": 1
+      },
+      "name": "scrypt(N=131072, p=1, r=8)",
+      "samples": 7,
+      "warmups": 2,
+      "p50_ms": 369.017,
+      "p95_ms": 374.305,
+      "p99_ms": 375.096,
+      "mean_ms": 366.398,
+      "stdev_ms": 6.452,
+      "min_ms": 358.509,
+      "max_ms": 375.294,
+      "hashes_per_second": 2.73,
+      "concurrency": 2,
+      "concurrent_hashes_per_second": 5.04,
+      "memory_peak_mib": 128.09,
+      "memory_delta_mib": 0.09,
+      "verified": true,
+      "masked": "scr...<99 chars>",
+      "notes": [
+        "memory is a child-process peak-working-set estimate"
+      ]
+    },
+    {
+      "algorithm": "bcrypt",
+      "params": {
+        "cost": 12
+      },
+      "name": "bcrypt(cost=12)",
+      "samples": 7,
+      "warmups": 2,
+      "p50_ms": 206.952,
+      "p95_ms": 215.171,
+      "p99_ms": 216.78,
+      "mean_ms": 206.638,
+      "stdev_ms": 5.669,
+      "min_ms": 198.879,
+      "max_ms": 217.182,
+      "hashes_per_second": 4.84,
+      "concurrency": 2,
+      "concurrent_hashes_per_second": 9.13,
+      "memory_peak_mib": 0.2,
+      "memory_delta_mib": 0.2,
+      "verified": true,
+      "masked": "$2b$12$...<60 chars>",
+      "notes": [
+        "memory is a child-process peak-working-set estimate"
+      ]
+    },
+    {
+      "algorithm": "pbkdf2_sha256",
+      "params": {
+        "iterations": 600000
+      },
+      "name": "pbkdf2_sha256(iterations=600000)",
+      "samples": 7,
+      "warmups": 2,
+      "p50_ms": 170.872,
+      "p95_ms": 183.176,
+      "p99_ms": 186.097,
+      "mean_ms": 172.601,
+      "stdev_ms": 6.478,
+      "min_ms": 165.674,
+      "max_ms": 186.828,
+      "hashes_per_second": 5.79,
+      "concurrency": 2,
+      "concurrent_hashes_per_second": 9.8,
+      "memory_peak_mib": 0.08,
+      "memory_delta_mib": 0.08,
+      "verified": true,
+      "masked": "pbk...<82 chars>",
+      "notes": [
+        "memory is a child-process peak-working-set estimate"
+      ]
+    },
+    {
+      "algorithm": "pbkdf2_sha512",
+      "params": {
+        "iterations": 210000
+      },
+      "name": "pbkdf2_sha512(iterations=210000)",
+      "samples": 7,
+      "warmups": 2,
+      "p50_ms": 109.849,
+      "p95_ms": 113.276,
+      "p99_ms": 113.325,
+      "mean_ms": 110.144,
+      "stdev_ms": 2.294,
+      "min_ms": 106.508,
+      "max_ms": 113.337,
+      "hashes_per_second": 9.08,
+      "concurrency": 2,
+      "concurrent_hashes_per_second": 16.65,
+      "memory_peak_mib": 0.09,
+      "memory_delta_mib": 0.09,
+      "verified": true,
+      "masked": "pbk...<82 chars>",
+      "notes": [
+        "memory is a child-process peak-working-set estimate"
+      ]
+    }
+  ]
+}

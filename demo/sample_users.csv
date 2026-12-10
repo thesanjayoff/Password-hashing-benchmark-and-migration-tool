@@ -1,0 +1,10 @@
+id,email,password_hash
+1,demo01@example.invalid,"$argon2id$v=19$m=65536,t=3,p=4$eNH7i2pZJCzyQqgUOHF+Ow$OHrhZzCpFDGHm8uoFiU5JLz+iweeDcI9zBjCiUNR8yQ"
+2,demo02@example.invalid,scrypt:131072:8:1$D0vyhmoUSyZxFfA0$00685c742beae92f4b2ed8353a94a1315eb58a6b2985eaddc989141b9500feff
+3,demo03@example.invalid,$2b$10$lCzY6mkjoIGzsZhJLPv7iuhJIe73HzzudRRQszULqDGCth5/WXR5O
+4,demo04@example.invalid,pbkdf2_sha256$600000$Prn2mGGrTREfp6jQ$sjTvWguDYimrthjEzD6ySJtkXEqLwPo57+iI+IC5sYw=
+5,demo05@example.invalid,pbkdf2_sha256$600000$3506d9257a2ed354$8+5ZlxIOEPhwA3JIqxFQBBtAdGhz5C0YJn9RUNMl7ZU=
+6,demo06@example.invalid,$2b$05$A0I.Fvm5Pk6OwyeKA/W1WunSAgkWPIQFFp7kwvTYJzGu9fQTi6OC6
+7,demo07@example.invalid,675ae992c525e75dbc8df13cd1d05469
+8,demo08@example.invalid,24b7bcf65ef4d3d51a3fbe29a39e33d80cd2fce1
+9,empty09@example.invalid,
