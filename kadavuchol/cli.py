@@ -24,6 +24,12 @@ from .benchmark import (
 from .config import DEFAULT_AUDIT_ROW_LIMIT, DEFAULT_CONCURRENCY, DEFAULT_LATENCY_P95_MS, DEFAULT_MEMORY_BUDGET_MIB
 from .formats import detect
 from .hashing import HashError, hash_password, hash_for_benchmark
+from .migration import (
+    DbMigrationConfig,
+    MigrationError,
+    rollback_from_backup,
+    run_database_migration,
+)
 from .policy import PolicyError, load_policy, policy_warnings
 from .recommend import RecommendationRequest, format_report, recommend
 from .verify import verify_password
@@ -238,6 +244,50 @@ def _audit(args: argparse.Namespace) -> int:
     return 0
 
 
+def _migrate(args: argparse.Namespace) -> int:
+    if args.rollback:
+        restored = rollback_from_backup(
+            url=args.url,
+            table_name=args.table,
+            id_column=args.id_column,
+            hash_column=args.hash_column,
+            backup_path=args.rollback,
+            batch_size=args.batch_size,
+        )
+        payload = {"restored": restored, "backup": args.rollback}
+        _print_json(payload) if args.json else print(f"restored {restored} rows from {args.rollback}")
+        return 0
+    if not args.target_column:
+        raise MigrationError("--target-column is required for a migration run")
+    config = DbMigrationConfig(
+        url=args.url,
+        table=args.table,
+        id_column=args.id_column,
+        hash_column=args.hash_column,
+        target_column=args.target_column,
+        target_algorithm=args.algorithm,
+        target_params=json.loads(args.params) if args.params else None,
+        password_column=args.password_column,
+        batch_size=args.batch_size,
+        limit=args.limit,
+        dry_run=args.dry_run,
+        backup_path=args.backup,
+        allow_password_column=args.allow_password_column,
+        in_place=args.in_place,
+        mode=args.mode,
+        progress=(lambda message: print(message, file=sys.stderr)) if args.progress else None,
+    )
+    stats = run_database_migration(config)
+    if args.json:
+        _print_json(stats.to_dict())
+    else:
+        print(f"scanned {stats.scanned}; changed {stats.changed}; skipped {stats.skipped}; failed {stats.failed}")
+        if stats.backup_path:
+            print(f"backup: {stats.backup_path} (contains hashes; protect it)")
+        print(f"elapsed: {stats.elapsed_seconds}s; dry-run: {stats.dry_run}")
+    return 0 if stats.failed == 0 else 1
+
+
 def _inspect(args: argparse.Namespace) -> int:
     info = detect(args.value)
     _print_json(info.to_public_dict())
@@ -309,6 +359,26 @@ def build_parser() -> argparse.ArgumentParser:
     audit_parser.add_argument("--out", help="write the report JSON here")
     audit_parser.set_defaults(func=_audit)
 
+    migrate_parser = subparsers.add_parser("migrate", help="stage or rehash database rows with a rollback backup")
+    migrate_parser.add_argument("--url", required=True, help="SQLAlchemy database URL")
+    migrate_parser.add_argument("--table", required=True)
+    migrate_parser.add_argument("--id-column", default="id")
+    migrate_parser.add_argument("--hash-column", required=True)
+    migrate_parser.add_argument("--target-column", help="destination column (required unless rolling back)")
+    migrate_parser.add_argument("--algorithm", default="argon2id")
+    migrate_parser.add_argument("--params", help="JSON parameters for the target algorithm")
+    migrate_parser.add_argument("--mode", choices=["copy", "rehash"], default="copy")
+    migrate_parser.add_argument("--password-column", help="plaintext column; only for staging or evaluation")
+    migrate_parser.add_argument("--allow-password-column", action="store_true")
+    migrate_parser.add_argument("--in-place", action="store_true", help="allow target-column == hash-column")
+    migrate_parser.add_argument("--batch-size", type=int, default=500)
+    migrate_parser.add_argument("--limit", type=int)
+    migrate_parser.add_argument("--backup", help="backup JSONL path; defaults to the state directory")
+    migrate_parser.add_argument("--rollback", metavar="BACKUP", help="restore a previous backup and exit")
+    migrate_parser.add_argument("--dry-run", action="store_true")
+    migrate_parser.add_argument("--progress", action="store_true")
+    migrate_parser.add_argument("--json", action="store_true")
+    migrate_parser.set_defaults(func=_migrate)
     inspect_parser = subparsers.add_parser("inspect", help="identify a stored hash without displaying it")
     inspect_parser.add_argument("value")
     inspect_parser.set_defaults(func=_inspect)
@@ -320,7 +390,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         return int(args.func(args))
-    except (PolicyError, HashError) as exc:
+    except (PolicyError, HashError, MigrationError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     except KeyboardInterrupt:
